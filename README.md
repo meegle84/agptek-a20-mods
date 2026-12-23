@@ -1,6 +1,6 @@
 # AGPTEK A20 firmware
 
-Patches for the stock firmware of the AGPTEK A20 MP3 player. **Work in progress: nothing to use yet.**
+Patches for the stock firmware of the AGPTEK A20 MP3 player. **Work in progress: nothing to flash yet.**
 
 ## Why
 
@@ -18,9 +18,61 @@ This project was born from one need: **shuffling music across folders, beyond th
 | Chip | Actions ATJ2127 |
 
 Any other model or version needs its own patches: every address in this project belongs to that firmware.
+The scripts check SHA-256 sums and stop if a file is not the expected one.
+
+## Prerequisites
+
+- A Mac. Only macOS 15 on Apple Silicon has been tested. Building may work on Linux.
+- git, make and a C compiler: `xcode-select --install`
+- Python 3.11 or later, with no extra packages. The one that comes with macOS is older.
+
+With [Homebrew](https://brew.sh): `brew install python`.
+
+## Download and extract
+
+Neither the vendor's firmware nor third-party tools without a licence are in this repository. You download them yourself, into folders that git ignores.
+
+```bash
+git clone https://github.com/meegle84/agptek-a20-mods.git
+```
+```bash
+cd agptek-a20-mods
+```
+
+Run every command from this folder. Download the vendor's [`A20update(20170310).zip`](https://images.agptek.us/image/A20update(20170310).zip) (58 MB) and leave it, without unpacking it, in a new folder called `firmware`:
+
+```bash
+curl --create-dirs -o "firmware/A20update(20170310).zip" "https://images.agptek.us/image/A20update(20170310).zip"
+```
+```bash
+python3 extract.py
+```
+
+The script checks the SHA-256 of the zip and the `.fw`, builds Rockbox's `atjboottool` at a pinned commit in `vendor/`, decrypts the firmware to `build/A20.sqlite` and writes its 147 files to `build/files/`.
+
+## Tools
+
+- `python3 patch.py -o build/patched.fw music.ap=build/music.ap` replaces files inside the stock `.fw`, for the vendor's Windows tool. Each file must keep its size. Whether that tool and the player accept the result is untested.
+
+## Test
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Tests that need something you do not have, such as the stock firmware, Docker, the SDK or a backup of a player, are skipped.
+
+## Versions
+
+The first number grows with a new kind of thing in the player, and the second one with each addition to it. The versions before 1.0 are the tools that made it possible.
+
+| Version | What it adds |
+|---|---|
+| 0.1 | Extraction and patching of the stock firmware |
 
 ## Licences and credits
 
 - The code of this project is under the [MIT licence](LICENSE).
+- [Rockbox](https://www.rockbox.org)'s `atjboottool` decrypts the firmware. It is downloaded, not included.
 - The stock firmware belongs to its owners. Do not publish patched images or files from `build/`: they contain it.
 - Product names and trademarks belong to their owners and are used only to say what this is for.
