@@ -54,6 +54,7 @@ The script checks the SHA-256 of the zip and the `.fw`, builds Rockbox's `atjboo
 
 - `python3 sty.py build/files/*.sty` writes one page per file, `build/sty/<name>/index.html`, with every picture and the texts in all languages.
 - `python3 match_object.py vendor/us212a-sdk/psp_rel/lib/lib_enhanced/eh_fsel_shuffle.o build/files/*.ap` prints where each function of an SDK object file sits in the player's binaries. The US212A SDK has no declared licence, so it is not included or linked here. You do not need it to build; the example expects it in `vendor/us212a-sdk/`.
+- `python3 lfi.py` writes `build/lfi.bin`, the stock flash image. It equals the one read from a real A20, except for the USB serial number and the header checksum that covers it.
 - `python3 patch.py -o build/patched.fw music.ap=build/music.ap` replaces files inside the stock `.fw`, for the vendor's Windows tool. Each file must keep its size. Whether that tool and the player accept the result is untested.
 
 ## Test
@@ -70,6 +71,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 0.3 | Flash image builder |
 | 0.2 | Viewer of pictures and texts, and search of SDK functions |
 | 0.1 | Extraction and patching of the stock firmware |
 
