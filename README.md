@@ -1,6 +1,8 @@
 # AGPTEK A20 firmware
 
-Tools to change the stock firmware of the AGPTEK A20 MP3 player on a Mac and write it over USB. **There are no mods yet**, only the way to install them and to go back.
+Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and written over USB:
+
+- **Whole-card shuffle.** Shuffle in folder view goes through every folder of the card. Tested with 55,958 songs on a 512 GB card.
 
 ## Why
 
@@ -72,13 +74,19 @@ Follow sections 1 to 3 of the [USB guide](docs/usb-flashing.md). **This is not o
 
 ### 3. Build
 
-Without mods there is only one thing to change, the version that the player shows. It is a good first test, because it touches nothing else:
+Compile the shuffle:
 
 ```bash
-python3 flash/build_image.py -o build/a20.bin
+python3 shuffle/build.py
 ```
 
-It must answer that only `SETTING AP` changes. Before that, it checks that the stock image it builds is the one read from your player.
+Put it in an image:
+
+```bash
+python3 flash/build_image.py -o build/a20.bin mengine.ap=build/mengine.ap
+```
+
+It must answer that these files change: `MENGINE AP` and `SETTING AP`. Before that, it checks that the stock image it builds is the one read from your player.
 
 `SETTING AP` carries the version, `VERSION` in `flash/build_image.py`. After flashing, Settings > Information > Player information says `170301-A20-MOD` and that version, instead of `170301-AG-A20-V1.2`.
 
@@ -89,6 +97,25 @@ Follow section 4 of the [USB guide](docs/usb-flashing.md). It writes one of the 
 ### 5. Go back to the stock firmware
 
 Section 5 of the [USB guide](docs/usb-flashing.md) writes your backup again. The new firmware does not get in the way: recovery mode does not depend on it.
+
+## Use
+
+### Shuffle
+
+Turn shuffle on and play from the folder view. Every song comes from a different folder until all folders have played, and no song repeats until its folder runs out. The library lists (all songs, artists, albums) keep the stock shuffle.
+
+Every song change walks the whole card to find the next folder. With 55,958 songs in 5,255 folders on a 512 GB card, a change takes about 14 seconds, and the first song about 20. On a 64 GB card with 592 folders, a change takes from 1 to 3 seconds.
+
+## How it works
+
+- **The chip.** The ATJ2127 runs MIPS16e code, a compact form of MIPS with 16-bit instructions. Programs cannot be installed on it: the firmware is a set of files such as `mengine.ap` (the music engine) or `tools.ap`, and all of this works by changing bytes inside them.
+- **The room.** The player has very little memory, so an application is cut into banks of up to 2 KB and only the bank in use is loaded. New code must fit in a bank, cannot keep variables of its own and must not read data from another bank. The shuffle goes in two almost empty banks of `mengine.ap`.
+  Then a few calls in the stock code are pointed at the new functions. No file changes its size.
+- **Finding the functions.** An SDK for a sister chip is on the Internet with compiled object files. `match_object.py` looks for the code of those files in the player's binaries, which gives the address of each function. Only addresses are used here, not SDK code.
+- **Compiling.** GCC for MIPS runs in a container (`toolchain/Dockerfile`), without network access, and gets the sources through its standard input.
+- **Testing.** The C code runs first on the Mac against a fake player. Then the same MIPS16e code that goes into the player runs in QEMU and must give the same results.
+  `flash/boot_emulation/` runs the player's own boot code on an image before it is flashed.
+- **The checks of the player.** The firmware has checksums but no signature. `lfi.py` builds the flash image (LFI) from the files and computes the sums again.
 
 ## Other tools
 
@@ -112,6 +139,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| **1.0** | **Whole-card shuffle across folders** |
 | 0.4 | USB backup, flash and restore |
 | 0.3 | Flash image builder |
 | 0.2 | Viewer of pictures and texts, and search of SDK functions |
@@ -120,6 +148,7 @@ The first number grows with a new kind of thing in the player, and the second on
 ## Licences and credits
 
 - The code of this project is under the [MIT licence](LICENSE).
+- The key permutation and the folder walk of `shuffle/folder_shuffle.c` are adapted from the [MECHEN M30 firmware project](https://github.com/averagenative/mechen-m30-firmware), under the MIT licence in `shuffle/LICENSE.mechen-m30`.
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash) talks to the recovery mode, and [Rockbox](https://www.rockbox.org)'s `atjboottool` decrypts the firmware. Both are downloaded, not included.
 - The stock firmware belongs to its owners. Do not publish patched images or files from `build/`: they contain it.
 - Product names and trademarks belong to their owners and are used only to say what this is for.
