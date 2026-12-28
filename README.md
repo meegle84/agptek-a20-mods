@@ -3,6 +3,7 @@
 Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and written over USB:
 
 - **Whole-card shuffle.** Shuffle in folder view goes through every folder of the card. Tested with 55,958 songs on a 512 GB card.
+- **A simpler main menu**, with only music, radio, folders and settings.
 
 ## Why
 
@@ -74,19 +75,24 @@ Follow sections 1 to 3 of the [USB guide](docs/usb-flashing.md). **This is not o
 
 ### 3. Build
 
-Compile the shuffle:
+Compile the shuffle and draw the new menu:
 
 ```bash
 python3 shuffle/build.py
 ```
-
-Put it in an image:
-
 ```bash
-python3 flash/build_image.py -o build/a20.bin mengine.ap=build/mengine.ap
+python3 menu.py
 ```
 
-It must answer that these files change: `MENGINE AP` and `SETTING AP`. Before that, it checks that the stock image it builds is the one read from your player.
+Put them in an image:
+
+```bash
+python3 flash/build_image.py -o build/a20.bin mengine.ap=build/mengine.ap config.bin=build/config.bin mainmenu.AP=build/mainmenu.AP MainMenu.sty=build/MainMenu.sty
+```
+
+It must answer that these files change: `CONFIG BIN`, `MAINMENUSTY`, `MAINMENUAP`, `MENGINE AP` and `SETTING AP`. Before that, it checks that the stock image it builds is the one read from your player.
+
+If you only want the shuffle, leave the other files out. With the new menu, the player keeps the old list of icons with its settings, so after flashing it should need Settings > Factory settings. That step comes from reading the code and has not been tried.
 
 `SETTING AP` carries the version, `VERSION` in `flash/build_image.py`. After flashing, Settings > Information > Player information says `170301-A20-MOD` and that version, instead of `170301-AG-A20-V1.2`.
 
@@ -117,6 +123,10 @@ The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, w
   `flash/boot_emulation/` runs the player's own boot code on an image before it is flashed.
 - **The checks of the player.** The firmware has checksums but no signature. `lfi.py` builds the flash image (LFI) from the files and computes the sums again.
 
+## What stays in the player
+
+The menu only hides the pictures, video, e-book, recorder and tools applications. **Their code is still in the firmware, untouched**, so an icon can come back by changing the list in `menu.py` and its pictures. It also leaves room for new applications in the place of the hidden ones.
+
 ## Other tools
 
 - `python3 sty.py build/files/*.sty` writes one page per file, `build/sty/<name>/index.html`, with every picture and the texts in all languages.
@@ -139,6 +149,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 1.2 | Simplified main menu |
 | 1.1 | Index of folders, for almost immediate song changes |
 | **1.0** | **Whole-card shuffle across folders** |
 | 0.4 | USB backup, flash and restore |
