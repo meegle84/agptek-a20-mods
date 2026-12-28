@@ -30,6 +30,7 @@ struct app_msg { u32 words[4]; };                                   /* private_m
 #define SAVE_SNAKE      0x3e00
 #define SAVE_2048       0x4000
 #define SAVE_PUSHER     0x4200
+#define SAVE_BREAKER    0x4400
 #define SAVE_RECORDS    0x4600
 
 #define RESULT_NULL     0

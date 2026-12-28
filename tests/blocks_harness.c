@@ -257,7 +257,7 @@ static void test_exits(void)
 /* Only a better score is a record, each game has its own, and the menu shows them. */
 static void test_records(void)
 {
-    static const u32 addresses[GAMES] = {SAVE_BLOCKS, SAVE_SNAKE, SAVE_2048, SAVE_PUSHER};
+    static const u32 addresses[GAMES] = {SAVE_BLOCKS, SAVE_SNAKE, SAVE_2048, SAVE_PUSHER, SAVE_BREAKER};
     static u16 before[160][128];
     struct records r;
     struct game g;
@@ -385,7 +385,7 @@ int main(int argc, char **argv)
         g.paused = argc > 3;
         draw_all(&g);
         if (argc > 3 && !strcmp(argv[3], "menu")) {
-            struct records r = {{1370, 45, 17420, 12}, 0};
+            struct records r = {{1370, 45, 17420, 12, 100000}, 0};
 
             for (u32 i = 0; i < GAMES; i++)
                 end_game(&r.best[i], SAVE_BLOCKS + i * 0x200);

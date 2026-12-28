@@ -26,8 +26,8 @@ BANKS = {                                   # file offset, address
     "snake.c": (0x7000, 0x401DFE00),        # bank 7
     "2048.c": (0x9000, 0x402DFE00),         # bank 11
     "pusher.c": (0x9800, 0x4031FE00),       # bank 12
+    "breaker.c": (0xA000, 0x4035FE00),      # bank 13
 }
-FREE = (0xA000,)                            # more banks of that menu, empty for now
 SOURCES = (*BANKS, "common.h", "loop.h", "firmware.h")
 CALL, STOCK_TARGET = 0x448A, 0x4009FE40     # main: result = tools_menulist()
 APP_ID = 0x4240                             # main: applib_init(9, 1); 9 is tools.ap and 4 is ebook.ap
@@ -71,8 +71,6 @@ def patch(stock, code, entry):
         if len(code[name]) > BANK_SIZE:
             raise ValueError(f"{name} too big: {len(code[name])} bytes, the bank holds {BANK_SIZE}")
         out[offset:offset + BANK_SIZE] = code[name].ljust(BANK_SIZE, b"\0")
-    for offset in FREE:
-        out[offset:offset + BANK_SIZE] = bytes(BANK_SIZE)
     if out[CALL:CALL + 4] != mips.jal(STOCK_TARGET):
         raise ValueError("unexpected code at the call to patch")
     out[CALL:CALL + 4] = mips.jal(entry & ~1)

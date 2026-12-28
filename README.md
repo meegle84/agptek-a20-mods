@@ -4,7 +4,7 @@ Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and 
 
 - **Whole-card shuffle.** Shuffle in folder view goes through every folder of the card. Tested with 55,958 songs on a 512 GB card.
 - **A simpler main menu**: music, radio, folders, settings, tools and games.
-- **Four games**, with saved games and records: Blocks, Snake, 2048 and Pusher.
+- **Five games**, with saved games and records: Blocks, Snake, 2048, Pusher and Breaker.
 
 ![The simplified main menu, without its title bar](docs/menu.png)
 
@@ -131,6 +131,7 @@ The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, w
 - **Snake:** the four arrows turn it. It goes faster as it eats, and dies at the edges of the screen.
 - **2048:** the arrows slide the tiles.
 - **Pusher:** push every box to a goal, in 20 levels made for this game. The centre key takes a move back; held down, it starts the level again.
+- **Breaker:** left and right move the paddle while they are down, and the centre key serves.
 
 The back key pauses a game: press it again to leave, or any other game key to go on. A game is saved when you leave, and it also pauses when the screen saver starts. Opening a text file from the folders should open the games too, because they took the place of the e-book reader.
 The menu shows the record of each game: its best score or, in Pusher, the highest level solved.
@@ -157,7 +158,7 @@ Deleting them would gain nothing: the firmware image always has the same size, a
 - **Make an application bigger and a hidden one smaller by the same amount.** The boot code accepts such an image in the emulator, but it has never run on a player, and `restore_firmware.py` refuses it on purpose for now.
 
 What limits a new application is not the storage but the memory: 2 KB of code at a time, and no variables of its own. To add a game, give it a bank in `games/build_games.py` and an entry in `games/common.c`.
-The empty banks are listed there.
+Those six banks are taken now, so another game needs one of the two ways above.
 
 ## Other tools
 
@@ -181,6 +182,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 2.4 | Breaker |
 | 2.3 | Pusher |
 | 2.2 | 2048 |
 | 2.1 | Snake |

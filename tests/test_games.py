@@ -21,7 +21,7 @@ class Games(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.host = {}
-        for name in ("blocks", "snake", "2048", "pusher"):     # each harness includes the source of its game
+        for name in ("blocks", "snake", "2048", "pusher", "breaker"):     # each harness includes the source of its game
             others = [ROOT / "games" / source for source in games.BANKS if source != f"{name}.c"]
             cls.host[name] = str(Path(tmp.name) / name)
             subprocess.run(["cc", "-O1", "-DTEST", "-Wall", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover",
@@ -100,7 +100,7 @@ class ChipGames(Games):
         self.assertEqual(len(self.app), (ROOT / "build/files/ebook.ap").stat().st_size)
         self.assertFalse(any(self.app[len(self.stock):]))
         allowed = {*range(games.CALL, games.CALL + 4), games.APP_ID}
-        for offset in (*(offset for offset, _ in games.BANKS.values()), *games.FREE):
+        for offset, _ in games.BANKS.values():
             allowed |= {*range(offset, offset + games.BANK_SIZE)}
         self.assertLessEqual(changed, allowed)
 
@@ -112,7 +112,6 @@ class ChipGames(Games):
     def test_nothing_else_uses_the_banks(self):
         """No pointer or call into them from the code that stays, except the call that opens the games."""
         replaced = [range(offset, offset + games.BANK_SIZE) for offset, _ in games.BANKS.values()]
-        replaced += [range(offset, offset + games.BANK_SIZE) for offset in games.FREE]
         banks = [range(address, address + games.BANK_SIZE) for _, address in games.BANKS.values()]
         found = set()
         for i in range(0x2800, len(self.stock) - 3, 2):
