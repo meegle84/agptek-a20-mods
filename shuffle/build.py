@@ -31,10 +31,10 @@ CALLS = {0xAC7A: "next_song", 0xAC88: "next_song", 0xB4C2: "prev_song", 0xB4DE: 
 
 COMPILE = f"""
 cd /tmp && tar xf - && mipsel-linux-gnu-gcc -mips16 -march=m4k -mabi=32 -msoft-float -Os -G0 \
-    -fno-pic -mno-abicalls -ffreestanding -fno-builtin -Wall -Werror -nostdlib -static \
+    -fno-pic -mno-abicalls -ffreestanding -fno-builtin -fno-strict-aliasing -Wall -Werror -nostdlib -static \
     -Wl,-Ttext={BANK_ADDRESS + BANK_CODE:#x},-e,next_song,--build-id=none \
     -o a.elf folder_shuffle.c || exit
-if [ -n "$(mipsel-linux-gnu-nm a.elf | grep -i ' [bdc] ')" ]; then echo "code has data" >&2; exit 1; fi
+if [ -n "$(mipsel-linux-gnu-nm a.elf | grep -i ' [bdc] ')$(mipsel-linux-gnu-objdump -h a.elf | grep rodata)" ]; then echo "code has data" >&2; exit 1; fi
 mipsel-linux-gnu-nm a.elf | grep ' T .*_song$' && echo &&
 mipsel-linux-gnu-objcopy -O binary -j .text a.elf a.bin && cat a.bin
 """

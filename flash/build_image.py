@@ -18,7 +18,7 @@ import lfi
 import patch
 import restore_firmware as rf
 
-VERSION = "1.0"                         # major.minor of these mods
+VERSION = "1.1"                         # major.minor of these mods
 STOCK_LABEL = b"170301-AG-A20-V1.2"
 SERIAL = slice(0x4F, 0x80)
 

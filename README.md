@@ -104,7 +104,7 @@ Section 5 of the [USB guide](docs/usb-flashing.md) writes your backup again. The
 
 Turn shuffle on and play from the folder view. Every song comes from a different folder until all folders have played, and no song repeats until its folder runs out. The library lists (all songs, artists, albums) keep the stock shuffle.
 
-Every song change walks the whole card to find the next folder. With 55,958 songs in 5,255 folders on a 512 GB card, a change takes about 14 seconds, and the first song about 20. On a 64 GB card with 592 folders, a change takes from 1 to 3 seconds.
+The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, with the place of up to 16,380 folders. With 5,255 folders that takes about 35 seconds; later song changes are almost immediate, instead of 14 seconds without the index. The player makes the index again if a folder is gone, but it cannot notice new ones: **delete `SHUFFLE.IDX` after copying music.** If the file cannot be written, every song change walks the card.
 
 ## How it works
 
@@ -139,6 +139,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 1.1 | Index of folders, for almost immediate song changes |
 | **1.0** | **Whole-card shuffle across folders** |
 | 0.4 | USB backup, flash and restore |
 | 0.3 | Flash image builder |

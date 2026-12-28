@@ -31,15 +31,16 @@ class FolderShuffle(unittest.TestCase):
         exe = Path(tmp.name) / "harness"
         cls.command = [exe]
         subprocess.run(["cc", "-O2", "-DTEST", "-Wall", "-Werror", "-fsanitize=undefined",
-                        "-fno-sanitize-recover", "-I", TESTS, "-o", exe,
+                        "-fno-sanitize-recover", "-fno-strict-aliasing", "-I", TESTS, "-o", exe,
                         TESTS / "folder_shuffle_harness.c"], check=True)
 
     def play(self, tree, *commands, seed=1):
         out = subprocess.run([*self.command, str(seed), *commands], input=tree, text=True,
                              capture_output=True, timeout=300)
         self.assertEqual(out.returncode, 0, out.stdout[-200:] + out.stderr[-500:])
-        *lines, reads = out.stdout.splitlines()
+        *lines, reads, index = out.stdout.splitlines()
         self.reads = int(reads.split()[1])
+        self.written, self.opens = map(int, index.split()[1:])
         return [tuple(map(int, line.split())) if line[0].isdigit() else line for line in lines]
 
     def check_all_play(self, sizes, root_songs=0):
@@ -91,8 +92,10 @@ class FolderShuffle(unittest.TestCase):
         self.assertEqual(self.play(tree, "n30", "i", "n30"), self.play(tree, "n60"))
 
     def test_folder_that_disappears(self):
-        plays = self.play("(s)" + "(ss)" * 9, "n5", "d1", "i", "n18")
-        self.assertEqual({s for s, _ in plays[5:]}, set(range(2, 20)))
+        # Noticed when its turn comes: the index is made again, with a new order.
+        plays = self.play("(s)" + "(ss)" * 9, "n5", "d1", "i", "n50")
+        self.assertNotIn("stock-next", plays)
+        self.assertEqual({s for s, _ in plays[-36:]}, set(range(2, 20)))
         self.assertNotIn("stock-next", self.play("(s)" + "(ss)" * 9, "n5", "d1", "n40"))
 
     def test_deep_tree_stops_at_stock_depth(self):
@@ -101,6 +104,62 @@ class FolderShuffle(unittest.TestCase):
 
     def test_unreadable_folder_falls_back_to_stock(self):
         self.assertEqual(self.play("(s)X)(s)", "n1"), ["stock-next"])
+
+    def test_song_change_does_not_walk_the_card(self):
+        tree = card([11] * 5255, per_artist=4)      # like the 512 GB card
+        self.play(tree, "n1")
+        first = self.reads
+        self.assertEqual(self.written, 1 + 876 + 1)
+        self.play(tree, "n1", "n100", "p50")
+        self.assertLess((self.reads - first) / 150, 40)
+        self.assertEqual(self.written, 878)
+
+    def test_index_survives_power_off(self):
+        tree = card([4] * 100)
+        self.play(tree, "n1")
+        reads, written = self.reads, self.written
+        plays = self.play(tree, "n1", "z", "n100")
+        self.assertEqual(len({folder for _, folder in plays[1:]}), 100)
+        self.assertEqual(self.written, written)
+        self.assertLess(self.reads - reads, 100 * 20)
+
+    def test_index_order_is_the_order_without_index(self):
+        tree = card([random.Random(4).randint(1, 9) for _ in range(150)], root_songs=2)
+        self.assertEqual({f for _, f in self.play(tree, "r", "n151")}, {f for _, f in self.play(tree, "n151")})
+
+    def test_card_that_cannot_be_written(self):
+        tree = card([4] * 50)
+        self.assertEqual(len({f for _, f in self.play(tree, "r", "n50")}), 50)
+        self.assertEqual(self.written, 0)
+        for good in range(12):                      # every write of the index, lost in turn
+            plays = self.play(tree, f"w{good}", "n50", "p10", "z", "n50")
+            self.assertEqual(len({f for _, f in plays[:50]}), 50)
+            self.assertEqual(len({f for _, f in plays[60:]}), 50)
+
+    def test_damaged_index_is_made_again(self):
+        tree = card([4] * 50)
+        for damage in ("c0", "c1", "c5", "c9"):
+            plays = self.play(tree, "n10", damage, "n100")
+            self.assertNotIn("stock-next", plays)
+            self.assertGreater(len({f for _, f in plays[10:]}), 48)
+        plays = self.play(tree, "n10", "t3", "z", "n101")
+        self.assertNotIn("stock-next", plays)
+        self.assertEqual(len({f for _, f in plays[10:]}), 50)
+        self.assertNotIn("stock-next", self.play(tree, "n10", "x", "n60"))
+
+    def test_deleted_folder_makes_the_index_again(self):
+        tree = card([4] * 50)
+        plays = self.play(tree, "n1", "D9", "n160")
+        self.assertNotIn("stock-next", plays)
+        self.assertFalse({9, 10, 11, 12} & {song for song, _ in plays[1:]})
+        self.assertEqual(self.written, 2 * (1 + 9 + 1))
+        self.assertEqual(len({f for _, f in plays[-98:]}), 49)
+
+    def test_too_many_folders_for_the_index(self):
+        plays = self.play("(s)" * 16381, "n3")
+        self.assertEqual(len({s for s, _ in plays}), 3)
+        self.play("(s)" * 16380, "n3")
+        self.assertEqual(self.written, 1 + 2730 + 1)
 
     def test_random_seed_changes_the_order(self):
         tree = card([4] * 20)
@@ -153,9 +212,9 @@ class ChipFolderShuffle(FolderShuffle):
 
     def test_same_output_as_the_host_build(self):
         tree = card([random.Random(5).randint(1, 30) for _ in range(300)], root_songs=3)
-        chip = self.play(tree, "n700", "p300", "i", "n50"), self.reads
+        chip = self.play(tree, "n700", "p300", "i", "n50"), self.reads, self.written, self.opens
         self.command = self.host_command
-        self.assertEqual((self.play(tree, "n700", "p300", "i", "n50"), self.reads), chip)
+        self.assertEqual((self.play(tree, "n700", "p300", "i", "n50"), self.reads, self.written, self.opens), chip)
 
     def test_only_the_planned_bytes_change(self):
         changed = {i for i, (a, b) in enumerate(zip(self.stock, self.engine)) if a != b}

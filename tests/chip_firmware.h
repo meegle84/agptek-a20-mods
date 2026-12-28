@@ -33,6 +33,8 @@ static void die(const char *why);
 u32 test_random(void), test_find(int, u32), test_select(void *, u16);
 u32 test_stock_next(void *), test_stock_prev(void *);
 int test_cd(int);
+u32 test_place(void *, void *, int), test_open(void *, u32), test_create(void *, u32);
+void test_close(u32), test_seek(u32, u32), test_read(void *, u32), test_write(void *, u32);
 void test_root(void);
 
 static select_fn next_song, prev_song;
@@ -44,14 +46,27 @@ static u32 chip_kernel(u32 a, u32 b, u32 c, u32 f)
     return test_random();
 }
 
-/* Real callers read the low byte only for cd, so the rest is garbage here. */
-static u32 chip_vfs(u32 mount, u32 a, u32 zero, u32 b, u32 f)
+/* Real callers read the low byte only for cd and place, so the rest is garbage here. */
+static u32 chip_vfs(u32 mount, u32 a, u32 b, u32 c, u32 f)
 {
-    if (mount != MOUNT || zero || f > 1)
-        die("bad vfs call");
-    if (f == 1)
-        return test_find(a, b);
-    return 0xabcdef00 | test_cd(a);
+    if (mount != MOUNT)
+        die("bad mount");
+    if (((f <= 1 || f == 11) && b) || ((f == 0 || (f >= 5 && f <= 7)) && c) || (f == 7 && b)
+        || ((f == 13 || f == 14) && b != SECTOR))
+        die("bad vfs argument");
+    switch (f) {
+    case 0: return 0xabcdef00 | test_cd(a);
+    case 1: return test_find(a, c);
+    case 3: return 0xabcdef00 | test_place((void *)a, (void *)b, c);
+    case 5: return test_open((void *)a, b);
+    case 6: return test_create((void *)a, b);
+    case 7: test_close(a); return 1;
+    case 11: test_seek(a, c); return 1;
+    case 13: test_read((void *)a, c); return SECTOR;
+    case 14: test_write((void *)a, c); return SECTOR;
+    }
+    die("bad vfs call");
+    return 0;
 }
 
 static void map(u32 address)
