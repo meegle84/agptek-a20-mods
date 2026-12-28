@@ -20,7 +20,7 @@ class Games(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.host = {}
-        for name in ("blocks",):     # each harness includes the source of its game
+        for name in ("blocks", "snake"):     # each harness includes the source of its game
             others = [ROOT / "games" / source for source in games.BANKS if source != f"{name}.c"]
             cls.host[name] = str(Path(tmp.name) / name)
             subprocess.run(["cc", "-O1", "-DTEST", "-Wall", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover",

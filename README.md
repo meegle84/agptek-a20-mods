@@ -4,7 +4,7 @@ Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and 
 
 - **Whole-card shuffle.** Shuffle in folder view goes through every folder of the card. Tested with 55,958 songs on a 512 GB card.
 - **A simpler main menu**: music, radio, folders, settings, tools and games.
-- **A game**, with saved games and records: Blocks.
+- **Two games**, with saved games and records: Blocks and Snake.
 
 ![The simplified main menu, without its title bar](docs/menu.png)
 
@@ -128,6 +128,7 @@ The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, w
 ### Games
 
 - **Blocks:** left and right move the piece, up turns it, down lowers it and the centre key drops it where the grey shadow is.
+- **Snake:** the four arrows turn it. It goes faster as it eats, and dies at the edges of the screen.
 
 The back key pauses a game: press it again to leave, or any other game key to go on. A game is saved when you leave, and it also pauses when the screen saver starts. Opening a text file from the folders should open the games too, because they took the place of the e-book reader.
 The menu shows the best score of each game.
@@ -178,6 +179,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 2.1 | Snake |
 | 2.0 | Menu of games with records, with Blocks, in the place of the e-book reader |
 | 1.2 | Simplified main menu |
 | 1.1 | Index of folders, for almost immediate song changes |

@@ -257,7 +257,7 @@ static void test_exits(void)
 /* Only a better score is a record, each game has its own, and the menu shows them. */
 static void test_records(void)
 {
-    static const u32 addresses[GAMES] = {SAVE_BLOCKS};
+    static const u32 addresses[GAMES] = {SAVE_BLOCKS, SAVE_SNAKE};
     static u16 before[160][128];
     struct records r;
     struct game g;
@@ -288,7 +288,7 @@ static void test_records(void)
     memset(saved, 0, sizeof(saved));
     g.score = 12;
     save_game(&g, sizeof(g), SAVE_BLOCKS, 0);
-    CHECK_THAT(load_game(&r, sizeof(r), SAVE_RECORDS) && r.best[0] == 12);
+    CHECK_THAT(load_game(&r, sizeof(r), SAVE_RECORDS) && r.best[0] == 12 && !r.best[1]);
     while (!g.over)
         press(&g, KEY_ENTER, PRESSED);
     score = g.score;
@@ -303,7 +303,10 @@ static void test_menu(void)
     limit = waits;                                  /* only the return key */
     CHECK_THAT(games() == RESULT_MAIN && screen[37][9] == WHITE && screen[59][9] == BLACK);
     CHECK_THAT(!saved[0][0] && !saved[1][0]);
+    limit = waits + 40;
     quiet = 1;
+    key_queue[keys++] = PRESSED | KEY_DOWN;
+    CHECK_THAT(games() == RESULT_MAIN && screen[37][9] == BLACK && screen[59][9] == WHITE);
     for (int game = 0; game < GAMES; game++) {
         static const u8 none[512];
 
@@ -382,7 +385,7 @@ int main(int argc, char **argv)
         g.paused = argc > 3;
         draw_all(&g);
         if (argc > 3 && !strcmp(argv[3], "menu")) {
-            struct records r = {{1370}, 0};
+            struct records r = {{1370, 45}, 0};
 
             for (u32 i = 0; i < GAMES; i++)
                 end_game(&r.best[i], SAVE_BLOCKS + i * 0x200);
