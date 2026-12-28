@@ -24,8 +24,9 @@ BANKS = {                                   # file offset, address
     "blocks.c": (0x4800, 0x4009FE00),       # bank 2
     "common.c": (0x5000, 0x400DFE00),       # bank 3
     "snake.c": (0x7000, 0x401DFE00),        # bank 7
+    "2048.c": (0x9000, 0x402DFE00),         # bank 11
 }
-FREE = (0x9000, 0x9800, 0xA000)             # more banks of that menu, empty for now
+FREE = (0x9800, 0xA000)                     # more banks of that menu, empty for now
 SOURCES = (*BANKS, "common.h", "loop.h", "firmware.h")
 CALL, STOCK_TARGET = 0x448A, 0x4009FE40     # main: result = tools_menulist()
 APP_ID = 0x4240                             # main: applib_init(9, 1); 9 is tools.ap and 4 is ebook.ap

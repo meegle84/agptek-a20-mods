@@ -159,15 +159,17 @@ void end_game(const void *game, u32 address)
     save_record(game, address);
 }
 
-static const char names[GAMES][9] = {"BLOCKS", "SNAKE"};
+static const char names[GAMES][9] = {"BLOCKS", "SNAKE", "2048"};
 
 NOINLINE u32 play(u32 game)
 {
     switch (game) {
     case 0:
         return blocks();
+    case 1:
+        return snake();
     }
-    return snake();
+    return game_2048();
 }
 
 /* Each game with its record, if there is one. */

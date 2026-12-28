@@ -28,6 +28,7 @@ struct app_msg { u32 words[4]; };                                   /* private_m
  * application uses. A write takes a sector. */
 #define SAVE_BLOCKS     0x3c00
 #define SAVE_SNAKE      0x3e00
+#define SAVE_2048       0x4000
 #define SAVE_RECORDS    0x4600
 
 #define RESULT_NULL     0
