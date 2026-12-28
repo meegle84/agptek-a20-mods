@@ -13,6 +13,7 @@
 u32 blocks(void);
 u32 snake(void);
 u32 game_2048(void);
+u32 pusher(void);
 
 /* common.c */
 u32 games(void);
@@ -27,7 +28,7 @@ u32 load_game(void *game, u32 size, u32 address);
 void save_game(void *game, u32 size, u32 address, u32 over);
 void end_game(const void *game, u32 address);   /* the message and the record */
 
-#define GAMES       3
+#define GAMES       4
 struct records { u32 best[GAMES], check; };     /* in the order of the menu and of the saved games */
 
 NOINLINE void fill(u32 x, u32 y, u32 width, u32 height, u32 color)

@@ -1,3 +1,4 @@
+import re
 import shutil
 import struct
 import subprocess
@@ -20,7 +21,7 @@ class Games(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.host = {}
-        for name in ("blocks", "snake", "2048"):     # each harness includes the source of its game
+        for name in ("blocks", "snake", "2048", "pusher"):     # each harness includes the source of its game
             others = [ROOT / "games" / source for source in games.BANKS if source != f"{name}.c"]
             cls.host[name] = str(Path(tmp.name) / name)
             subprocess.run(["cc", "-O1", "-DTEST", "-Wall", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover",
@@ -32,6 +33,56 @@ class Games(unittest.TestCase):
                 with self.subTest(game=name, seed=seed):
                     out = subprocess.run([host, seed], capture_output=True, text=True, timeout=60)
                     self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+
+class PusherLevels(unittest.TestCase):
+    """Every level has a solution and does not start solved."""
+
+    def solve(self, walls, boxes, goals, player):
+        wall = {y * 8 + x for y in range(8) for x in range(8) if walls[y] >> x & 1}
+
+        def beside(cell, way):
+            x, y = cell % 8 + (0, 1, 0, -1)[way], cell // 8 + (-1, 0, 1, 0)[way]
+            return y * 8 + x if 0 <= x < 8 and 0 <= y < 8 and y * 8 + x not in wall else None
+
+        def reach(cell, boxes):
+            seen, queue = {cell}, [cell]
+            for cell in queue:
+                for way in range(4):
+                    to = beside(cell, way)
+                    if to is not None and to not in seen and to not in boxes:
+                        seen.add(to)
+                        queue.append(to)
+            return seen
+
+        self.assertFalse({*boxes, *goals, player} & wall or player in boxes)
+        queue = [(frozenset(boxes), player, 0)]
+        seen = set()
+        for boxes, player, pushes in queue:
+            if boxes == goals:
+                return pushes
+            around = reach(player, boxes)
+            if (boxes, min(around)) in seen:
+                continue
+            seen.add((boxes, min(around)))
+            for box in boxes:
+                for way in range(4):
+                    to = beside(box, way)
+                    if to is not None and to not in boxes and beside(box, way ^ 2) in around:
+                        queue.append((boxes - {box} | {to}, box, pushes + 1))
+        return None
+
+    def test_levels(self):
+        source = (ROOT / "games/pusher.c").read_text()
+        table = source[source.index("levels[LEVELS] = {"):].split("};")[0]
+        levels = re.findall(r"\{\{(.*?)\}, \{(.*?)\}, \{(.*?)\}, (\d+)\}", table)
+        self.assertEqual(len(levels), int(re.search(r"LEVELS +(\d+)", source)[1]))
+        for number, level in enumerate(levels, 1):
+            walls, boxes, goals = ([int(n, 0) for n in part.split(",")] for part in level[:3])
+            boxes, goals = ({n for n in part if n != 255} for part in (boxes, goals))
+            with self.subTest(level=number):
+                self.assertEqual(len(boxes), len(goals))
+                self.assertGreater(self.solve(walls, boxes, goals, int(level[3])) or 0, 0)
 
 
 @unittest.skipUnless(games.STOCK.exists() and docker_works(), "needs build/files/tools.ap and Docker")

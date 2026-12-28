@@ -155,11 +155,11 @@ void save_game(void *game, u32 size, u32 address, u32 over)
 
 void end_game(const void *game, u32 address)
 {
-    draw_message(1, address == SAVE_BLOCKS ? PANEL : 128);
+    draw_message(address == SAVE_PUSHER ? 2 : 1, address == SAVE_BLOCKS ? PANEL : 128);
     save_record(game, address);
 }
 
-static const char names[GAMES][9] = {"BLOCKS", "SNAKE", "2048"};
+static const char names[GAMES][9] = {"BLOCKS", "SNAKE", "2048", "PUSHER"};
 
 NOINLINE u32 play(u32 game)
 {
@@ -168,8 +168,10 @@ NOINLINE u32 play(u32 game)
         return blocks();
     case 1:
         return snake();
+    case 2:
+        return game_2048();
     }
-    return game_2048();
+    return pusher();
 }
 
 /* Each game with its record, if there is one. */
