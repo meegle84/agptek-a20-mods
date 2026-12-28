@@ -3,13 +3,20 @@
 Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and written over USB:
 
 - **Whole-card shuffle.** Shuffle in folder view goes through every folder of the card. Tested with 55,958 songs on a 512 GB card.
-- **A simpler main menu**, with only music, radio, folders and settings.
+- **A simpler main menu**: music, radio, folders, settings, tools and games.
+- **A game**, with saved games and records: Blocks.
+
+![The simplified main menu, without its title bar](docs/menu.png)
+
+![The menu of games and the games](docs/games.png)
+
+*Above, the main menu as `menu.py` draws it, without the title bar. Below, the games on the 128x160 screen, from the simulator that the tests use.*
 
 ## Why
 
 This project was born from one need: **shuffling music across folders, beyond the limits of the stock firmware.** The stock player shuffles inside one folder before it moves on to the next, and the lists that do mix everything index only 4,000 songs. A big card holds many more, and most of them never came up.
 
-It turned out that the firmware can be modified: it has checksums, but no signature.
+It turned out that the firmware can be modified: it has checksums, but no signature. And once that was possible, why not add a few games to pass the time while listening to music?
 
 > [!WARNING]
 > **This can brick your player.** It is an unofficial hobby project, not related to AGPTEK or Actions Semiconductor, and it comes with no warranty. It has been tested on **one** A20, from **one** Mac. If you are not ready to lose the player, do not flash it.
@@ -75,24 +82,30 @@ Follow sections 1 to 3 of the [USB guide](docs/usb-flashing.md). **This is not o
 
 ### 3. Build
 
-Compile the shuffle and draw the new menu:
+Compile the shuffle and the games, and draw the new menu:
 
 ```bash
 python3 shuffle/build.py
 ```
 ```bash
-python3 menu.py
+python3 games/build_games.py
+```
+```bash
+python3 menu.py --games
 ```
 
 Put them in an image:
 
 ```bash
-python3 flash/build_image.py -o build/a20.bin mengine.ap=build/mengine.ap config.bin=build/config.bin mainmenu.AP=build/mainmenu.AP MainMenu.sty=build/MainMenu.sty
+python3 flash/build_image.py -o build/a20.bin mengine.ap=build/mengine.ap ebook.ap=build/ebook.ap config.bin=build/config.bin mainmenu.AP=build/mainmenu.AP MainMenu.sty=build/MainMenu.sty
 ```
 
-It must answer that these files change: `CONFIG BIN`, `MAINMENUSTY`, `MAINMENUAP`, `MENGINE AP` and `SETTING AP`. Before that, it checks that the stock image it builds is the one read from your player.
+It must answer that these files change: `CONFIG BIN`, `MAINMENUSTY`, `MAINMENUAP`, `MENGINE AP`, `SETTING AP` and `EBOOK AP`. Before that, it checks that the stock image it builds is the one read from your player.
 
-If you only want the shuffle, leave the other files out. With the new menu, the player keeps the old list of icons with its settings, so after flashing it should need Settings > Factory settings. That step comes from reading the code and has not been tried.
+To change less, leave files out:
+
+- **Only the shuffle:** `mengine.ap`.
+- **The menu without tools or games:** run `python3 menu.py` without `--games` and leave out `ebook.ap`. The player keeps the old list of icons with its settings, so after flashing it should need Settings > Factory settings. That step comes from reading the code and has not been tried.
 
 `SETTING AP` carries the version, `VERSION` in `flash/build_image.py`. After flashing, Settings > Information > Player information says `170301-A20-MOD` and that version, instead of `170301-AG-A20-V1.2`.
 
@@ -112,10 +125,18 @@ Turn shuffle on and play from the folder view. Every song comes from a different
 
 The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, with the place of up to 16,380 folders. With 5,255 folders that takes about 35 seconds; later song changes are almost immediate, instead of 14 seconds without the index. The player makes the index again if a folder is gone, but it cannot notice new ones: **delete `SHUFFLE.IDX` after copying music.** If the file cannot be written, every song change walks the card.
 
+### Games
+
+- **Blocks:** left and right move the piece, up turns it, down lowers it and the centre key drops it where the grey shadow is.
+
+The back key pauses a game: press it again to leave, or any other game key to go on. A game is saved when you leave, and it also pauses when the screen saver starts. Opening a text file from the folders should open the games too, because they took the place of the e-book reader.
+The menu shows the best score of each game.
+
 ## How it works
 
 - **The chip.** The ATJ2127 runs MIPS16e code, a compact form of MIPS with 16-bit instructions. Programs cannot be installed on it: the firmware is a set of files such as `mengine.ap` (the music engine) or `tools.ap`, and all of this works by changing bytes inside them.
 - **The room.** The player has very little memory, so an application is cut into banks of up to 2 KB and only the bank in use is loaded. New code must fit in a bank, cannot keep variables of its own and must not read data from another bank. The shuffle goes in two almost empty banks of `mengine.ap`.
+  The games are a copy of `tools.ap` with its menu replaced, in six banks. That copy takes the place of `ebook.ap`, so the tools stay.
   Then a few calls in the stock code are pointed at the new functions. No file changes its size.
 - **Finding the functions.** An SDK for a sister chip is on the Internet with compiled object files. `match_object.py` looks for the code of those files in the player's binaries, which gives the address of each function. Only addresses are used here, not SDK code.
 - **Compiling.** GCC for MIPS runs in a container (`toolchain/Dockerfile`), without network access, and gets the sources through its standard input.
@@ -123,9 +144,17 @@ The first shuffled song writes `SHUFFLE.IDX` (1.4 MB) to the root of the card, w
   `flash/boot_emulation/` runs the player's own boot code on an image before it is flashed.
 - **The checks of the player.** The firmware has checksums but no signature. `lfi.py` builds the flash image (LFI) from the files and computes the sums again.
 
-## What stays in the player
+## Room for more applications
 
-The menu only hides the pictures, video, e-book, recorder and tools applications. **Their code is still in the firmware, untouched**, so an icon can come back by changing the list in `menu.py` and its pictures. It also leaves room for new applications in the place of the hidden ones.
+The games took the place of the e-book reader, the least useful application on such a small screen. The menu only hides the pictures, video and recorder applications: **their code is still in the firmware, untouched.**
+
+Deleting them would gain nothing: the firmware image always has the same size, and an application that is not open takes no memory. Left where they are, they can come back to the menu, or give their place to something new:
+
+- **Replace a hidden application, at the same size**, as the games do with `ebook.ap`. This works on a real player. `video.ap`, `picture.ap` and `record.ap` take about 180 KB each. The player opens an application by its file name, and it must also say its own number when it starts: see `APP_ID` in `games/build_games.py`.
+- **Make an application bigger and a hidden one smaller by the same amount.** The boot code accepts such an image in the emulator, but it has never run on a player, and `restore_firmware.py` refuses it on purpose for now.
+
+What limits a new application is not the storage but the memory: 2 KB of code at a time, and no variables of its own. To add a game, give it a bank in `games/build_games.py` and an entry in `games/common.c`.
+The empty banks are listed there.
 
 ## Other tools
 
@@ -149,6 +178,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 2.0 | Menu of games with records, with Blocks, in the place of the e-book reader |
 | 1.2 | Simplified main menu |
 | 1.1 | Index of folders, for almost immediate song changes |
 | **1.0** | **Whole-card shuffle across folders** |

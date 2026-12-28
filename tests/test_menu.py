@@ -1,3 +1,4 @@
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -48,6 +49,23 @@ class Menu(unittest.TestCase):
             touched.add(number)
             self.assertIn((i - table[number][0]) // 2 // menu.WIDTH, range(30, 140))
         self.assertEqual(touched, pictures)
+
+    def test_menu_with_games(self):
+        new = {name: menu.build(name, data, games=True) for name, data in self.stock.items()}
+        self.assertEqual(struct.unpack_from("<10H", new["config.bin"], menu.MENU), (6, 0, 8, 5, 10, 9, 4, 7, 3, 2))
+        code = new["mainmenu.AP"]
+        diff = {i for i in range(len(code)) if code[i] != self.stock["mainmenu.AP"][i]}
+        self.assertEqual(diff, set(menu.GAMES_CODE))
+        # The row keys reach every entry of the column and never leave the list of 6.
+        for (limit, less, more), step in (((0x2B50, 0x2B66, 0x2B5A), 2), ((0x2B78, 0x2B82, 0x2B8E), 4)):
+            moves = [i + ((code[less if i < code[limit] else more] & 0xF ^ 8) - 8) for i in range(6)]
+            self.assertEqual(moves, [(i + step) % 6 for i in range(6)])
+        old, pictures = (sty.parse(d["MainMenu.sty"]) for d in (self.stock, new))
+        for language, texts in old[1].items():
+            self.assertEqual(pictures[1][language], {**texts, "ebook_s": menu.GAMES_TEXTS.get(language, "Games")})
+        self.assertLessEqual(menu.GAMES_TEXTS.keys(), old[1].keys())
+        changed = {n for n, (a, b) in enumerate(zip(old[0], pictures[0])) if a != b}
+        self.assertEqual(changed, {5, 8, 3, 10, 11, 2})
 
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
