@@ -10,8 +10,8 @@ Usage. Read docs/usb-flashing.md first; it needs a backup made with backup_firmw
 The firmware is the ORIGINAL one unless --image FILE gives another (see build_image.py); --image goes in every
 command, the plan included. --player FILE says what copy 1 holds now when it is not the original either: to go
 back from a modified firmware, run copy2 with --player MODIFIED.bin and then copy1, both without --image.
-The CODE is in the plan and depends on the image. Boot records (MBREC, BREC) are never written, and neither is the vendor's final
-step 0xff000000: it erases them when its own check fails, and it always clears the settings area.
+The CODE is in the plan and depends on the image. Boot records (MBREC, BREC) are never written here (restore_boot.py is for a
+player that lost them), and neither is the vendor's final step 0xff000000: it erases them when its own check fails, and it always clears the settings area.
 """
 import argparse
 import hashlib
@@ -124,6 +124,21 @@ def driver_image(fwsc, brec, lfi):
     return bytes(image)
 
 
+def driver_files(brec, lfi):
+    """The driver with its header, and the NAND record that it needs."""
+    info = (FILES / "flash_id.bin").read_bytes()[NAND_ID_OFFSET:NAND_ID_OFFSET + 128]
+    if info[:5] != NAND_ID or info[4:0x3C] != brec[0x84:0xBC]:
+        raise Stop("the NAND record is not the one in the player's boot record")
+    return {"driver": driver_image((FILES / "fwscf649.bin").read_bytes(), brec, lfi), "nandinfo": info}
+
+
+def save(files):
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (OUT / f"{name}.bin").write_bytes(data)
+    return files
+
+
 def prepare(image=None, player=None):
     """Build every file and return them by name. Nothing here touches the player."""
     original = read_backup("lfi.bin")
@@ -134,17 +149,10 @@ def prepare(image=None, player=None):
     check_same_layout(now, original)
     changed = check_same_layout(lfi, original)
     print("firmware to write:", f"MODIFIED, files that change: {', '.join(changed)}" if changed else "the ORIGINAL")
-    info = (FILES / "flash_id.bin").read_bytes()[NAND_ID_OFFSET:NAND_ID_OFFSET + 128]
-    if info[:5] != NAND_ID or info[4:0x3C] != brec[0x84:0xBC]:
-        raise Stop("the NAND record is not the one in the player's boot record")
     if len(mirror_image(lfi)) > MIRROR * SECTOR:
         raise Stop("the firmware does not fit in one copy")
-    files = {"lfi": lfi, "player": now, "driver": driver_image((FILES / "fwscf649.bin").read_bytes(), brec, lfi),
-             "nandinfo": info, "copy2": mirror_image(lfi), "copy1": break_segment(lfi)[1]}
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name, data in files.items():
-        (OUT / f"{name}.bin").write_bytes(data)
-    return files
+    return save({"lfi": lfi, "player": now, **driver_files(brec, lfi),
+                 "copy2": mirror_image(lfi), "copy1": break_segment(lfi)[1]})
 
 
 def code(stage, files):
@@ -195,15 +203,22 @@ def write_flash(sector, name):
     dump("timeout", "30000", "exec_ret", DRIVER_FLUSH, "0")
 
 
-def open_player(files):
-    """Identify the player, load the driver and check that it understands this NAND. Does not write firmware."""
+def connect():
+    """Identify the chip and load the program that serves the other commands."""
     if "ATJ2127" not in dump("adfu_info"):
         raise Stop("the chip did not answer as an ATJ2127; enter ADFU mode again and retry")
     dump("simple_switch", ADFUS, PAYLOAD / "adfus.bin")
+
+
+def check_boot_records():
     for i in (0, 1):
         dump("read_brec", PAYLOAD / "nandread.bin", OUT / "mbrec.read", str(i), OUT / "brec.read")
         expect(f"boot record {i}", (OUT / "brec.read").read_bytes(), (BACKUP / "brec0.bin").read_bytes())
         expect("MBREC", (OUT / "mbrec.read").read_bytes(), (BACKUP / "mbrec.bin").read_bytes())
+
+
+def load_driver(files):
+    """Load the vendor's driver and check that it understands this NAND. Does not write firmware."""
     answer = result_bytes(dump("simple_exec", DRIVER, PAYLOAD / "nandhwsc.bin", "0x9c"))
     expect("NAND identifier", answer[16:21], NAND_ID)
     expect("address of the NAND record", answer[24:28], struct.pack("<I", NAND_INFO))
@@ -222,6 +237,12 @@ def open_player(files):
     boot_vm, boot_disk = struct.unpack_from("<II", (BACKUP / "brec0.bin").read_bytes(), 0xC0)
     if (status, block, copy) != (0, BLOCK // SECTOR, MIRROR) or (vm, logical - 2 * copy - vm) != (boot_vm, boot_disk):
         raise Stop("the driver sees a different memory layout from the boot record's")
+
+
+def open_player(files):
+    connect()
+    check_boot_records()
+    load_driver(files)
 
 
 def write_copy2(files):

@@ -29,11 +29,12 @@ The player keeps two copies of its firmware. At every start the boot code checks
 1. **`copy2`** writes the new firmware to copy 2. The player still starts from copy 1, the old firmware.
 2. **`copy1`** checks copy 2 and then breaks the end of copy 1 on purpose. At the next start the boot code rebuilds copy 1 from copy 2.
 
-It compares every byte it writes with what it reads back, and it never writes the boot records (MBREC and BREC), because the recovery key depends on them.
+It compares every byte it writes with what it reads back, and it never writes the boot records (MBREC and BREC), because the recovery key depends on them. Only `restore_boot.py` writes them, and only on a player that has lost them.
 
 Things that destroy the firmware, so do not try them by hand:
 
 - **Loading the vendor's flash driver (`fwscf649.bin`) as it comes in the `.fw`.** Its header is empty, and it then erases 26 of the 28 firmware blocks *while it starts*, even if you only want to read. The script fills in the header and checks it in the player's memory before running it.
+- **Writing `mbrec.bin` and `brec0.bin` of the backup with `write_flash`.** The driver adds the header to the sum of the BREC, and the one read from a player already has it: both copies would be written with a bad sum, and the player would not start.
 - **The vendor's final step, `write_flash 0xff000000`.** It clears the settings and, if its own check fails, erases the boot blocks.
 - **The vendor's order, copy 1 first.** From the first block to the last there is no good copy.
 
@@ -203,4 +204,18 @@ Do not repeat a stage and do not change a check to make it pass. Read `build/res
 - **`STOP` during `copy1`:** do not restart yet. Copy 2 was checked just before writing, so a restart should rebuild copy 1. If the failed check is "copy 2 after writing", keep the player connected and in recovery mode, and find out why first.
 - **The player does not answer:** unplug it and hold the power button for 15 seconds. If that does nothing, wait until the battery runs out. Both stages were designed to survive a power cut, and were tested with one in the emulator.
 - **The player does not start:** enter recovery mode with the power button and read what it holds, with `BACKUP_DIR=build/backup/failed python3 flash/backup_firmware.py`. If both copies are bad, `restore_firmware.py` stops, because it wants a good one: it would have to be adapted.
-- **The boot records are lost:** there is no tested way back. According to its code, the chip's ROM enters recovery mode by itself in that case, but writing the boot records from there was never tried.
+- **The boot records are lost:** `restore_boot.py` writes them again, but **it was never tried on a real player**, only on a simulated one and by running the code of the driver and of the MBREC in an emulator. Use it only if the player is already dead; it refuses to write while one good boot remains. It needs the backup of this same player.
+  1. Connect the cable. According to its code, the chip's ROM enters recovery mode by itself when it finds no boot. Check with `adfu_info`, as in step 2.
+  2. Run the emulator and see the plan. Neither uses USB:
+     ```bash
+     python3 flash/boot_emulation/run.py
+     ```
+     ```bash
+     python3 flash/restore_boot.py
+     ```
+  3. Write both records, with the `BOOT-…` code of the plan:
+     ```bash
+     caffeinate -i python3 flash/restore_boot.py --confirm CODE
+     ```
+  4. If it stops after "writing the BREC", leave the player connected and do not restart it. If the cable was cut, the chip should enter recovery mode by itself again: repeat step 3.
+  5. If it says that the records were read back, restart the player. The firmware was not written: if it is lost too, the player still does not start, and you have to enter recovery mode with the power button.
