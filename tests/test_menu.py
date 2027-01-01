@@ -38,17 +38,27 @@ class Menu(unittest.TestCase):
             moves = [i + signed4(down if i < code[limit] else up) for i in range(menu.SHOWN)]
             self.assertEqual(moves, [2, 3, 0, 1])
 
-    def test_only_the_four_pictures_change_and_keep_the_header(self):
-        old, new = (sty.parse(d["MainMenu.sty"]) for d in (self.stock, self.new))
-        self.assertEqual(old[1], new[1])
-        table = sty.entries(self.stock["MainMenu.sty"], 0x10)
-        pictures = {number for number, _ in menu.ICONS.values()}
-        touched = set()
-        for i in self.changed("MainMenu.sty"):
-            number = next(n for n, e in enumerate(table) if e[0] <= i < e[0] + e[1])
-            touched.add(number)
-            self.assertIn((i - table[number][0]) // 2 // menu.WIDTH, range(30, 140))
-        self.assertEqual(touched, pictures)
+    def changed_pictures(self, new):
+        old, new = (sty.parse(data)[0] for data in (self.stock["MainMenu.sty"], new))
+        return {n for n, (a, b) in enumerate(zip(old, new, strict=True)) if a != b}
+
+    def test_only_the_four_pictures_change(self):
+        new = self.new["MainMenu.sty"]
+        self.changed("MainMenu.sty")
+        self.assertEqual(sty.parse(self.stock["MainMenu.sty"])[1], sty.parse(new)[1])
+        self.assertEqual(self.changed_pictures(new), {5, 8, 3, 10})
+
+    def test_each_picture_lights_its_own_icon(self):
+        for icons, centers, scale in ((menu.ICONS[:4], menu.CENTERS, menu.SCALE),
+                                      (menu.ICONS, menu.GAMES_CENTERS, menu.GAMES_SCALE)):
+            for lit, (number, _, card) in enumerate(icons):
+                picture = menu.draw_menu(icons, centers, scale, number)
+                for i, (x, y) in enumerate(centers):
+                    # A point of the card that no icon covers: its left edge.
+                    color = picture[y][round(x - 23 * scale)]
+                    self.assertEqual(color, menu.mix(card, menu.BLACK, 20 / 160) if i == lit else menu.BLACK)
+                colors = {color for row in picture for color in row}
+                self.assertLessEqual({menu.GREY, menu.WHITE, menu.TITLE_COLOR}, colors)
 
     def test_menu_with_games(self):
         new = {name: menu.build(name, data, games=True) for name, data in self.stock.items()}
@@ -64,8 +74,7 @@ class Menu(unittest.TestCase):
         for language, texts in old[1].items():
             self.assertEqual(pictures[1][language], {**texts, "ebook_s": menu.GAMES_TEXTS.get(language, "Games")})
         self.assertLessEqual(menu.GAMES_TEXTS.keys(), old[1].keys())
-        changed = {n for n, (a, b) in enumerate(zip(old[0], pictures[0])) if a != b}
-        self.assertEqual(changed, {5, 8, 3, 10, 11, 2})
+        self.assertEqual(self.changed_pictures(new["MainMenu.sty"]), {5, 8, 3, 10, 11, 2})
 
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):

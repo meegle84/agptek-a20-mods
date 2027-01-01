@@ -5,8 +5,9 @@ Usage: python3 menu.py [--games] [-o DIR]
 Writes config.bin, mainmenu.AP and MainMenu.sty, each with the size of the stock file.
 
 The player draws the menu as one full screen picture per application, each with the whole grid
-of 9 icons and one of them lit. So the list in config.bin is not enough: the pictures are composed
-again with the four icons in a 2x2 grid, and the row keys, made for 3 columns, move by 2.
+of 9 icons and one of them lit. So the list in config.bin is not enough: the pictures are drawn
+again, with four icons of our own in a 2x2 grid, and the row keys, made for 3 columns, move by 2.
+
 --games keeps the tools too and adds an icon that opens ebook.ap: use it with the file of
 games/build_games.py. The grid is then 2x3.
 """
@@ -41,16 +42,17 @@ GAMES_CODE = {
     0x39CE: (0x720A, 0x720C), 0x39DA: (0x6A0A, 0x6A0C),
 }
 WIDTH, HEIGHT = 128, 160
-# In menu order: picture number with that icon lit, box of the icon with its glow (left, top, right, bottom).
-ICONS = {
-    "music": (5, (6, 33, 44, 66)), "radio": (8, (44, 33, 82, 66)),
-    "folders": (3, (82, 33, 122, 66)), "settings": (10, (7, 67, 44, 100)),
+CENTERS, SCALE = ((35, 62), (93, 62), (35, 118), (93, 118)), 1.1
+GAMES_CENTERS, GAMES_SCALE = ((35, 48), (93, 48), (35, 90), (93, 90), (35, 132), (93, 132)), 1
+GREY, WHITE, BLACK = (120, 120, 124), (255, 255, 255), (0, 0, 0)
+TITLE, TITLE_TOP, TITLE_COLOR = "A20 MODS", 7, (188, 188, 190)
+FONT = {                                # 7 rows of 5 pixels
+    "A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11), "2": (0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F),
+    "0": (0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E), "M": (0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11),
+    "O": (0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E), "D": (0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E),
+    "S": (0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E), " ": (0,) * 7,
 }
-TOOLS = {"tools": (11, (82, 67, 122, 100))}
-UNLIT = 2                               # a picture where none of them is lit: it is the one of ebook.ap
-CENTERS = ((37, 60), (91, 60), (37, 112), (91, 112))
-SCALE = 1.5
-GAMES_CENTERS, GAMES_SCALE = ((35, 48), (93, 48), (35, 90), (93, 90), (35, 132), (93, 132)), 1.2
+DITHER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)     # 4x4, for a gradient without steps
 EBOOK_TEXT = 3                          # number of the text of ebook.ap in each language
 # "Games" in the languages of the player. The text cannot be longer than the stock one.
 GAMES_TEXTS = {
@@ -63,10 +65,6 @@ GAMES_TEXTS = {
     "Chinese_Traditional": "遊戲", "Japanese": "ゲーム", "Korean": "게임", "Hebrew": "משחקים", "Arabic": "ألعاب",
     "Thai": "เกม", "Romanian": "Jocuri", "Indonesian": "Permainan",
 }
-NOISE = 20                              # smaller differences are background texture, not icon
-# Boxes to clear for an empty background: the three rows of icons.
-ROWS = ((7, 35, 121, 64), (7, 70, 121, 97), (7, 104, 121, 136))
-REPEAT = 4                              # rows of background to repeat; the texture has no exact period
 
 
 def menu_config(data, games=False):
@@ -90,63 +88,87 @@ def mix(a, b, weight):
     return tuple(p + (q - p) * weight for p, q in zip(a, b))
 
 
-def empty_background(picture):
-    """Blend the clean rows above and below each row of icons, at the same point of the texture."""
-    out = [list(row) for row in picture]
-    for left, top, right, bottom in ROWS:
-        for y in range(top, bottom):
-            above = top - REPEAT + (y - top) % REPEAT
-            below = bottom + (y - bottom) % REPEAT
-            for x in range(left, right):
-                out[y][x] = mix(picture[above][x], picture[below][x], (y - above) / (below - above))
-    return out
+# The icons are signed distances around 0, 0, in pixels: negative inside, positive outside.
+def disc(x, y, radius):
+    return math.hypot(x, y) - radius
 
 
-def cut_icon(picture, background, box):
-    """Return what the icon adds to the background, so that its glow can be moved too."""
-    left, top, right, bottom = box
-    icon = []
-    for y in range(top, bottom):
-        row = [tuple(p - q for p, q in zip(picture[y][x], background[y][x])) for x in range(left, right)]
-        icon.append([d if max(map(abs, d)) >= NOISE else (0, 0, 0) for d in row])
-    return icon
+def box(x, y, width, height, radius=0.0):
+    dx, dy = abs(x) - width + radius, abs(y) - height + radius
+    return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - radius
 
 
-def paste_icon(picture, icon, center, scale):
-    """Add the icon, enlarged by scale with bilinear interpolation."""
-    height, width = len(icon), len(icon[0])
-    new_width, new_height = round(width * scale), round(height * scale)
-    left, top = center[0] - new_width // 2, center[1] - new_height // 2
-    for y in range(new_height):
-        v = min(max((y + 0.5) / scale - 0.5, 0), height - 1)
-        y0 = min(int(v), height - 2)
-        for x in range(new_width):
-            u = min(max((x + 0.5) / scale - 0.5, 0), width - 1)
-            x0 = min(int(u), width - 2)
-            add = mix(mix(icon[y0][x0], icon[y0][x0 + 1], u - x0),
-                      mix(icon[y0 + 1][x0], icon[y0 + 1][x0 + 1], u - x0), v - y0)
-            if 0 <= left + x < WIDTH and 0 <= top + y < HEIGHT:
-                old = picture[top + y][left + x]
-                picture[top + y][left + x] = tuple(p + q for p, q in zip(old, add))
+def line(x, y, x0, y0, x1, y1, radius):
+    dx, dy = x1 - x0, y1 - y0
+    along = min(max(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0), 1)
+    return math.hypot(x - x0 - along * dx, y - y0 - along * dy) - radius
 
 
-def draw_games_icon(picture, center, lit):
-    """Draw a gamepad in the grey of the other icons, or lit: white to yellow, with a glow."""
-    def box(x, y, width, height, radius=0.0):       # distance to a box around 0, 0; negative inside
-        dx, dy = abs(x) - width + radius, abs(y) - height + radius
-        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - radius
+def music(x, y):
+    beam = max(abs(y + 0.15 * x + 11) - 3, -8 - x, x - 12)
+    return min(beam, disc(x + 11, y - 11, 4.8), disc(x - 8, y - 8, 4.8),
+               box(x + 7, y - 0.5, 1.3, 11), box(x - 11.2, y + 2.5, 1.3, 11))
 
-    for y in range(center[1] - 17, min(center[1] + 18, HEIGHT)):
-        for x in range(center[0] - 24, center[0] + 25):
-            u, v = x - center[0], y - center[1]
-            body = min(box(u, v + 2, 18, 9, 8), math.hypot(abs(u) - 12, v - 5) - 6.5)
-            holes = min(box(u + 9, v + 2, 4.5, 1.5), box(u + 9, v + 2, 1.5, 4.5),
-                        math.hypot(u - 6, v) - 2.2, math.hypot(u - 12, v + 4) - 2.2)
-            old = picture[y][x]
-            if lit and -1 < body < 5:
-                old = mix((230, 230, 215), old, max(body, 0) / 5)
-            color = mix((255, 255, 255), (255, 255, 80), (v + 11) / 23) if lit else (148, 146, 148)
-            picture[y][x] = mix(old, color, min(max(0.5 - max(body, -holes), 0), 1))
+
+def radio(x, y):
+    holes = min(abs(disc(x + 7, y - 4, 5)) - 1, box(x - 7.5, y, 6, 1.6, 1),
+                disc(x - 4, y - 8.5, 2), disc(x - 11, y - 8.5, 2))
+    return min(max(box(x, y - 4, 17, 11, 3), -holes), line(x, y, -12, -7, 9, -15.5, 1.1))
+
+
+def folder(x, y):
+    return max(min(box(x, y - 1, 16, 11, 2.5), box(x + 8, y + 9, 8, 5, 2.5)), -box(x, y + 4.5, 13, 1.1, 1))
+
+
+def gear(x, y):
+    step, radius = math.pi / 4, math.hypot(x, y)
+    angle = (math.atan2(y, x) + step / 2) % step - step / 2
+    tooth = box(radius * math.cos(angle) - 12, radius * math.sin(angle), 4, 3, 1)
+    return max(min(radius - 11.5, tooth), 5 - radius)
+
+
+def clock(x, y):
+    x2, y = abs(x), y - 2
+    return min(abs(disc(x, y, 11.5)) - 1.7, line(x, y, 0, 0, 0, -6.5, 1.1), line(x, y, 0, 0, 4.5, 0, 1.1),
+               line(x2, y, 8.5, -15, 14, -10, 2.6), line(x2, y, 9, 10.5, 11, 13.5, 1.5))
+
+
+def gamepad(x, y):
+    holes = min(box(x + 9, y + 2, 4.5, 1.5), box(x + 9, y + 2, 1.5, 4.5), disc(x - 6, y, 2.2), disc(x - 12, y + 4, 2.2))
+    return max(min(box(x, y + 2, 18, 9, 8), disc(abs(x) - 12, y - 5, 6.5)), -holes)
+
+
+# In menu order: number of the picture with that icon lit, icon and color of its card when lit.
+# The picture of the games is the one of ebook.ap.
+ICONS = ((5, music, (232, 62, 98)), (8, radio, (240, 130, 30)), (3, folder, (236, 178, 20)),
+         (10, gear, (90, 110, 235)), (11, clock, (20, 165, 150)), (2, gamepad, (150, 80, 225)))
+
+
+def draw_menu(icons, centers, scale, lit):
+    """Draw the whole screen: the title and every icon in grey, or white on a card if it is lit."""
+    picture = [[BLACK] * WIDTH for _ in range(HEIGHT)]
+    left = (WIDTH - 6 * len(TITLE) + 1) // 2
+    for i, letter in enumerate(TITLE):
+        for y, bits in enumerate(FONT[letter]):
+            for x in range(5):
+                if bits >> (4 - x) & 1:
+                    picture[TITLE_TOP + y][left + 6 * i + x] = TITLE_COLOR
+    for (number, icon, card), (center_x, center_y) in zip(icons, centers):
+        for y in range(TITLE_TOP + 7, HEIGHT):
+            for x in range(WIDTH):
+                u, v, color = (x - center_x) / scale, (y - center_y) / scale, picture[y][x]
+                if abs(u) > 27 or abs(v) > 22:
+                    continue
+                if number == lit:
+                    shade = mix(card, BLACK, (v + 20) / 160)
+                    color = mix(color, shade, coverage(box(u, v, 25, 19.5, 7) * scale))
+                picture[y][x] = mix(color, WHITE if number == lit else GREY, coverage(icon(u, v) * scale))
+    return picture
+
+
+def coverage(distance):
+    """Return how much of a pixel is inside, for smooth edges."""
+    return min(max(0.5 - distance, 0), 1)
 
 
 def menu_texts(data):
@@ -161,37 +183,24 @@ def menu_texts(data):
     return bytes(out)
 
 
-def rgb565(color):
-    r, g, b = (min(max(c, 0), 255) for c in color)
-    return round(r * 31 / 255) << 11 | round(g * 63 / 255) << 5 | round(b * 31 / 255)
+def rgb565(color, x, y):
+    dither = (DITHER[y % 4 * 4 + x % 4] + 0.5) / 16
+    r, g, b = (min(int(c * top / 255 + dither), top) for c, top in zip(color, (31, 63, 31)))
+    return r << 11 | g << 5 | b
 
 
 def menu_pictures(data, games=False):
     table = sty.entries(data, 0x10)
-
-    def load(number):
+    centers, scale = (GAMES_CENTERS, GAMES_SCALE) if games else (CENTERS, SCALE)
+    icons = ICONS[:len(centers)]
+    out = bytearray(menu_texts(data) if games else data)
+    for number, _, _ in icons:
         offset, _, kind, width, height = table[number]
         if (kind, width, height) != (sty.BITMAP, WIDTH, HEIGHT):
             raise ValueError(f"unexpected picture {number}")
-        values = struct.unpack_from(f"<{WIDTH * HEIGHT}H", data, offset)
-        return [[tuple(sty.RGB[v]) for v in values[WIDTH * y:WIDTH * (y + 1)]] for y in range(HEIGHT)]
-
-    icons = {**ICONS, **TOOLS} if games else ICONS
-    unlit = load(UNLIT)
-    background = empty_background(unlit)
-    dark = {name: cut_icon(unlit, background, box) for name, (_, box) in icons.items()}
-    centers, scale = (GAMES_CENTERS, GAMES_SCALE) if games else (CENTERS, SCALE)
-    out = bytearray(menu_texts(data) if games else data)
-    for lit in [*icons, "games"][:len(centers)]:
-        picture = [list(row) for row in background]
-        for name, center in zip(icons, centers):
-            number, box = icons[name]
-            icon = cut_icon(load(number), background, box) if name == lit else dark[name]
-            paste_icon(picture, icon, center, scale)
-        if games:
-            draw_games_icon(picture, centers[-1], lit == "games")
-        number = UNLIT if lit == "games" else icons[lit][0]
-        struct.pack_into(f"<{WIDTH * HEIGHT}H", out, table[number][0], *(rgb565(c) for row in picture for c in row))
+        picture = draw_menu(icons, centers, scale, number)
+        struct.pack_into(f"<{WIDTH * HEIGHT}H", out, offset,
+                         *(rgb565(color, x, y) for y, row in enumerate(picture) for x, color in enumerate(row)))
     return bytes(out)
 
 

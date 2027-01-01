@@ -6,11 +6,11 @@ Patches for the stock firmware of the AGPTEK A20 MP3 player, built on a Mac and 
 - **A simpler main menu**: music, radio, folders, settings, tools and games.
 - **Five games**, with saved games and records: Blocks, Snake, 2048, Pusher and Breaker.
 
-![The simplified main menu, without its title bar](docs/menu.png)
+![The main menu](docs/menu.png)
 
 ![The menu of games and the games](docs/games.png)
 
-*Above, the main menu as `menu.py` draws it, without the title bar. Below, the games on the 128x160 screen, from the simulator that the tests use.*
+*Above, the main menu as `menu.py` draws it. Below, the games on the 128x160 screen, from the simulator that the tests use.*
 
 ## Why
 
@@ -182,6 +182,7 @@ The first number grows with a new kind of thing in the player, and the second on
 
 | Version | What it adds |
 |---|---|
+| 2.5 | Main menu with its own icons, background and title, without the ones of the manufacturer |
 | 2.4 | Breaker |
 | 2.3 | Pusher |
 | 2.2 | 2048 |
